@@ -1,4 +1,4 @@
-import { createClient, type RealtimeChannel } from "@supabase/supabase-js";
+import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import type { CommandResult, RoomSnapshot, TableCommand, TableTransport } from "../domain/snapshot.ts";
 import { toServerCommand } from "./commands.ts";
 import { forgetRoom, rememberRoom, savedRoom, storeInvite } from "./storage.ts";
@@ -46,13 +46,13 @@ const LIVE_POLL_MS = 20_000;
 const FALLBACK_POLL_MS = 5_000;
 
 let config: { url: string; key: string } | null = null;
-let client: ReturnType<typeof createClient> | null = null;
+let client: SupabaseClient | null = null;
 
 export function configureOnline(url: string, key: string) {
   config = { url, key };
 }
 
-function supabase(): ReturnType<typeof createClient> {
+function supabase(): SupabaseClient {
   if (!config) throw new Error("Online tables are not configured.");
   client ??= createClient(config.url, config.key, {
     auth: {
