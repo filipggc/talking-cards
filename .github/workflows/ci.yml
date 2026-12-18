@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # Tests serve the builds under this path, like a GitHub Pages project site.
+      BASE_PATH: /talking-cards/
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        # Commit package-lock.json after your first `npm install` to get reproducible `npm ci` installs.
+        run: if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+
+      - name: Unit tests and SQL drift check
+        run: |
+          npm test
+          npm run sql:check
+
+      - name: Type-check and build (site, single file, UI-test build)
+        # No Supabase variables here on purpose: the tests check the unconfigured site.
+        run: |
+          npm run build
+          npm run build:standalone
+          npm run build:uitest
+
+      - name: Secret scan (repository and bundles)
+        run: npm run check:secrets
+
+      - name: Browser tests (screen-share mode; online screens against a test double)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e:local
+          node tests/e2e/online-ui.e2e.mjs
+
+      - name: Keep screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: test-results/
+          retention-days: 7
