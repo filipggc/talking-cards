@@ -1,0 +1,40 @@
+{
+  "name": "talking-cards",
+  "private": true,
+  "version": "1.0.0",
+  "description": "A shared table for conversations alongside an existing video call. Screen-share mode (V0) and online rooms (V1).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "build:standalone": "vite build --mode standalone",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test tests/unit/*.test.ts",
+    "sql:generate": "node scripts/generate-sql.ts",
+    "sql:check": "node scripts/generate-sql.ts --check",
+    "e2e:local": "node tests/e2e/local.e2e.mjs",
+    "e2e:online": "node tests/e2e/online.e2e.mjs",
+    "build:uitest": "vite build --mode uitest",
+    "e2e:ui": "vite build --mode uitest && node tests/e2e/online-ui.e2e.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.119.0",
+    "lucide-react": "1.14.0",
+    "react": "19.2.5",
+    "react-dom": "19.2.5"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.2",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.2.0",
+    "playwright": "1.58.2",
+    "typescript": "5.8.3",
+    "vite": "7.3.7"
+  }
+}

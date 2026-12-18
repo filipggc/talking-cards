@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-standalone/
+dist-uitest/
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+test-results/
+.vite/
