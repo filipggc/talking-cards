@@ -1,0 +1,38 @@
+// Plain-language text for result codes from either transport or the server.
+
+const messages: Record<string, string> = {
+  offline: "You're offline. Nothing was sent; your last confirmed view is still here.",
+  not_configured: "Online tables aren't set up for this site yet. Screen-share mode works without them.",
+  network: "Couldn't reach the table service. Nothing was sent. Check your connection, or use screen-share mode.",
+  auth_disabled: "Guest access is turned off for this table service. Ask whoever set it up to enable anonymous sign-ins.",
+  captcha_needed: "Please complete the check above first.",
+  setup_incomplete: "The table service isn't fully set up yet (its database functions are missing).",
+  server_error: "Something went wrong on the table service. Nothing was changed.",
+  rate_limited: "Too many attempts from here. Give it a few minutes, then try again.",
+  invite_invalid: "This invite link doesn't work any more. The table may have closed; ask for a fresh link.",
+  room_full: "This table is full: all 12 seats are taken.",
+  room_locked: "This table isn't taking new arrivals right now.",
+  removed: "You can't rejoin this table.",
+  name_taken: "Someone at the table already uses that name. Try adding an initial.",
+  name_invalid: "Use 1–24 letters, numbers or symbols.",
+  name_long: "Keep names to 24 characters.",
+  not_member: "This table has closed, or you're no longer seated at it.",
+  not_authenticated: "Your guest session ended. Open the invite link again to rejoin.",
+  conflict: "Someone else just changed the table. Here's the latest.",
+  round_active: "Finish or put away the current round first.",
+  vote_active: "A question to the group is still open.",
+  need_two: "This needs at least two people at the table.",
+  deck_empty: "Every card here has been seen at this depth. Reshuffle, or choose another deck.",
+  not_enough_willing: "At least two people need to be up for it.",
+  stale_round: "That round has already moved on.",
+  stale_vote: "That question has already been settled.",
+  not_in_round: "You arrived after this round began. You'll be in the next one.",
+  not_in_pair: "Only the two people in the pair can pass here.",
+  not_host: "Only the person handling logistics can do that.",
+  not_lower: "Depth is already there.",
+  not_higher: "Depth is already there.",
+  not_available: "That isn't available right now.",
+  invalid: "That didn't work. Nothing was changed.",
+};
+
+export const messageFor = (code: string) => messages[code] ?? messages.server_error;
