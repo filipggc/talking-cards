@@ -194,7 +194,7 @@ try {
     await page.getByText("Keep it light", { exact: true }).click();
     if (scheme === "light") await shot(page, "01-create-form");
     await page.getByRole("button", { name: "Create the table" }).click();
-    await page.getByText("Make yourself comfortable.").waitFor();
+    await page.getByLabel("Invite link").waitFor();
     const create = await lastCall(page, "tc_create_room");
     t.ok(
       `[${scheme}] create sends nickname, colour and settings only`,
