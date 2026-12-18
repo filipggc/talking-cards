@@ -98,7 +98,10 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<RpcResult
   if (isOffline()) return { ok: false, code: "offline" };
   let response: { data: unknown; error: { code?: string; message?: string } | null; status?: number };
   try {
-    response = await supabase().rpc(fn, args);
+        const untyped = supabase() as unknown as {
+        rpc(fn: string, args: Record<string, unknown>): PromiseLike<typeof response>;
+      };
+      response = await untyped.rpc(fn, args);
   } catch {
     return { ok: false, code: "network" };
   }
