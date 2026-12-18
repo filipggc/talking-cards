@@ -31,7 +31,12 @@ export function CenterStage(box: CenterBox) {
 // ---------------------------------------------------------------- idle: the decks
 
 function DeckCluster({ w, h, compact }: CenterBox) {
-  const { snap, run, canAct } = useTableApi();
+  const { snap, run, canAct, myTurn, turnHolder } = useTableApi();
+  const heading = myTurn
+    ? turnHolder?.isMe
+      ? "Your turn. What are we curious about?"
+      : "What are we curious about?"
+    : `${turnHolder?.name ?? "Someone else"} is choosing a deck`;
   const suggested: DeckId[] = snap.mode === "journey" ? stageById[snap.stage].decks : [];
   const gap = compact ? 8 : 12;
   const headingH = 44;
@@ -43,7 +48,9 @@ function DeckCluster({ w, h, compact }: CenterBox) {
 
   return (
     <div className="stack gap-m" style={{ alignItems: "center", width: "100%" }}>
-      <h2 className={cx("on-felt t-display", compact ? "t-subtitle1" : "t-title3")}>What are we curious about?</h2>
+      <h2 className={cx("on-felt t-display", compact ? "t-subtitle1" : "t-title3")} aria-live="polite">
+        {heading}
+      </h2>
       <ul className="deck-grid" style={{ gridTemplateColumns: `repeat(${cols}, ${tileW}px)`, gap }}>
         {decks.map((d) => (
           <li key={d.id} className="deck-slot" style={{ width: tileW, height: tileH }}>
@@ -52,7 +59,7 @@ function DeckCluster({ w, h, compact }: CenterBox) {
               status={snap.decks[d.id]}
               suggested={suggested.includes(d.id)}
               compact={compact}
-              disabled={!canAct}
+              disabled={!canAct || !myTurn}
               emblem={Math.round(Math.min(48, tileW * 0.4))}
               onDraw={(el) => void run({ type: "draw", deck: d.id }, el)}
               onReshuffle={() => void run({ type: "reshuffle", deck: d.id })}
@@ -137,7 +144,7 @@ function DeckTile({
 // ---------------------------------------------------------------- a card
 
 function DrawnCard({ center, box }: { center: Extract<CenterView, { kind: "card" }>; box: CenterBox }) {
-  const { snap, run, canAct, isOnline } = useTableApi();
+  const { snap, run, canAct, isOnline, myTurn, ownsCard } = useTableApi();
   const { focus } = usePrefs();
   const card = cardById[center.cardId];
   const width = cardWidth(box, focus);
@@ -161,7 +168,7 @@ function DrawnCard({ center, box }: { center: Extract<CenterView, { kind: "card"
               size="small"
               className="on-ivory"
               icon={<Waypoints />}
-              disabled={!canAct}
+              disabled={!canAct || !(myTurn || ownsCard)}
               onClick={() => void run({ type: "start-round", kind: "pair" })}
             >
               {isOnline ? "Find a willing pair" : "Draw a willing pair"}

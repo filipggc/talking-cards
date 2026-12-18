@@ -22,6 +22,7 @@ const messages: Record<string, string> = {
   round_active: "Finish or put away the current round first.",
   vote_active: "A question to the group is still open.",
   need_two: "This needs at least two people at the table.",
+  not_your_turn: "It's someone else's turn to deal. Here's the latest.",
   deck_empty: "Every card here has been seen at this depth. Reshuffle, or choose another deck.",
   not_enough_willing: "At least two people need to be up for it.",
   stale_round: "That round has already moved on.",

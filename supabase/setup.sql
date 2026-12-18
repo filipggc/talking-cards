@@ -75,8 +75,15 @@ create table if not exists tc_private.rooms (
   used_mind text[] not null default '{}',
   used_pairs text[] not null default '{}',
   pair_history text[] not null default '{}',
-  notice jsonb
+  notice jsonb,
+  turns boolean not null default true,    -- take turns: only turn_member may deal the next card
+  turn_member uuid,                       -- whose turn it is to deal (null: anyone may take it)
+  card_by uuid                            -- who dealt the card in the centre (may run its follow-up)
 );
+-- Tables created before turn-taking existed.
+alter table tc_private.rooms add column if not exists turns boolean not null default true;
+alter table tc_private.rooms add column if not exists turn_member uuid;
+alter table tc_private.rooms add column if not exists card_by uuid;
 
 create table if not exists tc_private.room_invites (
   id uuid primary key default gen_random_uuid(),
@@ -707,6 +714,24 @@ begin
 end
 $$;
 
+-- Turn order follows the seats around the table: the next active member after
+-- p_after's seat, wrapping round. p_after may have left (their seat still counts).
+create or replace function tc_private.next_turn(p_room uuid, p_after uuid)
+returns uuid
+language sql
+stable
+set search_path = ''
+as $$
+  with me as (
+    select coalesce((select m.seat from tc_private.room_members m where m.id = p_after), -1) as seat
+  )
+  select m.id
+    from tc_private.room_members m, me
+   where m.room_id = p_room and m.status = 'active'
+   order by (m.seat <= me.seat), m.seat
+   limit 1;
+$$;
+
 -- The whole safe snapshot for one member, or null if they are not an active
 -- member of an open room. Shape: RoomSnapshot in src/domain/snapshot.ts.
 create or replace function tc_private.snapshot(p_room uuid, p_uid uuid)
@@ -760,7 +785,8 @@ begin
       'cardId', v_room.current_card,
       'note', v_room.card_note,
       'others', to_jsonb(array(select x from unnest(v_room.card_others) as x where not (x = any (v_room.used_cards)))),
-      'choices', v_room.card_choices)
+      'choices', v_room.card_choices,
+      'drawnBy', case when v_room.card_by = any (v_active) then v_room.card_by end)
     when v_room.center = 'round' and v_round is not null then jsonb_build_object('kind', 'round')
     when v_room.center = 'closing' then jsonb_build_object('kind', 'closing')
     else jsonb_build_object('kind', 'idle') end;
@@ -784,7 +810,9 @@ begin
     'round', v_round,
     'vote', v_vote,
     'decks', tc_private.deck_counts(v_room.depth_cap, v_room.playfulness, v_room.used_cards),
-    'notice', v_room.notice);
+    'notice', v_room.notice,
+    'turns', v_room.turns,
+    'turnMember', case when v_room.turns and v_room.turn_member = any (v_active) then v_room.turn_member end);
 end
 $$;
 
@@ -1085,13 +1113,13 @@ begin
                    then tc_private.to_int(v_settings ->> 'sessionLength') else 30 end;
 
   insert into tc_private.rate_events (user_id, kind) values (v_uid, 'create');
-  insert into tc_private.rooms (created_by, mode, playfulness, depth_cap, session_length)
-  values (v_uid, v_mode, v_play, v_depth, v_length)
+  insert into tc_private.rooms (created_by, mode, playfulness, depth_cap, session_length, turns)
+  values (v_uid, v_mode, v_play, v_depth, v_length, coalesce(v_settings ->> 'turns', 'true') <> 'false')
   returning * into v_room;
   insert into tc_private.room_members (room_id, user_id, display_name, tone, seat)
   values (v_room.id, v_uid, v_name, tc_private.free_tone(v_room.id, p_tone), 0)
   returning id into v_member;
-  update tc_private.rooms set host_member = v_member where id = v_room.id;
+  update tc_private.rooms set host_member = v_member, turn_member = v_member where id = v_room.id;
   v_token := tc_private.new_invite(v_room.id, v_room.expires_at);
 
   return jsonb_build_object(
@@ -1255,6 +1283,8 @@ declare
   v_target uuid;
   v_token text;
   v_n integer;
+  v_turn uuid;
+  v_dealer boolean;
 begin
   if v_uid is null then
     return tc_private.err('not_authenticated');
@@ -1296,6 +1326,9 @@ begin
   end if;
 
   v_active := array(select m.id from tc_private.room_members m where m.room_id = v_room.id and m.status = 'active');
+  -- Take turns: whose turn it is to deal. Null when turns are off, or when the
+  -- holder has gone (then whoever deals next takes the turn).
+  v_turn := case when v_room.turns and v_room.turn_member = any (v_active) then v_room.turn_member end;
   if v_room.current_round is not null then
     select * into v_round from tc_private.rounds x where x.id = v_room.current_round;
     v_open_round := found and v_round.status in ('opt_in', 'input');
@@ -1310,6 +1343,9 @@ begin
     end if;
     if cardinality(v_active) < 2 then
       return tc_private.err('need_two');
+    end if;
+    if v_turn is not null and v_turn <> v_me.id then
+      return tc_private.err('not_your_turn', tc_private.snapshot(v_room.id, v_uid));
     end if;
     if v_args ->> 'stage' = 'true' then
       select s.decks, s.max_depth into v_decks, v_max from tc_private.stages s where s.id = v_room.stage;
@@ -1336,6 +1372,11 @@ begin
              used_cards = used_cards || v_card, seq = seq + 1
        where id = v_room.id;
     end if;
+    -- The dealer may run their card's follow-up; the turn moves to the next seat.
+    update tc_private.rooms
+       set card_by = v_me.id,
+           turn_member = case when turns then tc_private.next_turn(id, v_me.id) else turn_member end
+     where id = v_room.id;
 
   when 'skip' then
     -- Non-disclosing: nothing records who asked.
@@ -1524,6 +1565,11 @@ begin
     if cardinality(v_active) < 2 then
       return tc_private.err('need_two');
     end if;
+    -- Your turn, or the card in the centre is yours (e.g. "find a willing pair").
+    v_dealer := coalesce(v_room.center = 'card' and v_room.card_by = v_me.id, false);
+    if v_turn is not null and v_turn <> v_me.id and not v_dealer then
+      return tc_private.err('not_your_turn', tc_private.snapshot(v_room.id, v_uid));
+    end if;
     v_kind := v_args ->> 'kind';
     if v_kind = 'mind' then
       select mi.id into v_item
@@ -1561,6 +1607,9 @@ begin
       end if;
     else
       return tc_private.err('invalid');
+    end if;
+    if v_room.turns and (v_turn is null or v_turn = v_me.id) then
+      update tc_private.rooms set turn_member = tc_private.next_turn(id, v_me.id) where id = v_room.id;
     end if;
 
   when 'respond' then
@@ -1698,6 +1747,28 @@ begin
        set content = jsonb_set(content, '{lighter}', to_jsonb(not coalesce(content ->> 'lighter' = 'true', false)))
      where id = v_round.id;
 
+  -- ------------------------------------------------------------ turns
+  when 'pass_turn' then
+    -- The holder passes, or anyone moves the turn on (e.g. the holder stepped
+    -- away). "from" names the turn being passed, so two clicks move it once.
+    if not v_room.turns then
+      return tc_private.err('invalid');
+    end if;
+    v_target := tc_private.to_uuid(v_args ->> 'from');
+    if v_target is distinct from v_turn then
+      return tc_private.err('conflict', tc_private.snapshot(v_room.id, v_uid));
+    end if;
+    update tc_private.rooms set turn_member = tc_private.next_turn(id, coalesce(v_turn, v_me.id)) where id = v_room.id;
+
+  when 'set_turns' then
+    if coalesce(v_args ->> 'on', '') not in ('true', 'false') then
+      return tc_private.err('invalid');
+    end if;
+    update tc_private.rooms
+       set turns = (v_args ->> 'on') = 'true',
+           turn_member = case when (v_args ->> 'on') = 'true' then coalesce(v_turn, v_me.id) else turn_member end
+     where id = v_room.id;
+
   -- ------------------------------------------------------------ logistics (host only)
   when 'rotate_invite' then
     if v_room.host_member is distinct from v_me.id then
@@ -1732,6 +1803,9 @@ begin
     end if;
     update tc_private.room_members set status = 'removed', left_at = now() where id = v_target;
     delete from tc_private.round_inputs where member_id = v_target;
+    if v_turn = v_target then
+      update tc_private.rooms set turn_member = tc_private.next_turn(id, v_target) where id = v_room.id;
+    end if;
     -- Tell the current channel, then rotate the channel and the invite: the
     -- removed browser stops hearing about changes and its link stops working.
     perform tc_private.notify(v_room.id, v_room.version + 1, v_room.topic_epoch);
@@ -1750,6 +1824,9 @@ begin
       -- The last person out closes the table; everything in it is deleted.
       delete from tc_private.rooms where id = v_room.id;
       return jsonb_build_object('ok', true, 'closed', true);
+    end if;
+    if v_turn = v_me.id then
+      update tc_private.rooms set turn_member = tc_private.next_turn(id, v_me.id) where id = v_room.id;
     end if;
     if v_room.host_member = v_me.id then
       -- Logistics pass to whoever has been here longest. Nobody's session ends.
@@ -1986,9 +2063,13 @@ declare
   v_ok boolean;
   v_text text;
   v_n integer;
+  v_room3 uuid;
+  v_ids uuid[];
+  v_h uuid[];
+  v_snap2 jsonb;
 begin
   begin
-    v_users := array(select gen_random_uuid() from generate_series(1, 14));
+    v_users := array(select gen_random_uuid() from generate_series(1, 17));
 
     -- ------------------------------------------------------------ setup
     v_out := v_out || jsonb_build_object(
@@ -2021,7 +2102,7 @@ begin
 
     -- ------------------------------------------------------------ B01 / B02 create and join
     perform set_config('request.jwt.claims', jsonb_build_object('sub', v_users[1], 'role', 'authenticated')::text, true);
-    v_res := public.tc_create_room('Ana', 3, '{"mode":"free-play","depth":2}'::jsonb);
+    v_res := public.tc_create_room('Ana', 3, '{"mode":"free-play","depth":2,"turns":false}'::jsonb);
     v_room := (v_res ->> 'roomId')::uuid;
     v_token := v_res ->> 'inviteToken';
     v_out := v_out || jsonb_build_object(
@@ -2407,6 +2488,98 @@ begin
       v_out := v_out || jsonb_build_object('check', 'Realtime messages from the database carry only a version number',
                                            'passed', null, 'detail', 'not checked: ' || sqlerrm);
     end;
+
+    -- ------------------------------------------------------------ T turn-taking
+    -- Guests 15 (A, creates), 16 and 17 (join). v_ids = their member ids;
+    -- v_h = the turn holders in order. Guest of member x: v_users[14 + array_position(v_ids, x)].
+    set local role authenticated;
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', v_users[15], 'role', 'authenticated')::text, true);
+    v_res := public.tc_create_room('Turn A', null, '{}'::jsonb);
+    v_room3 := (v_res ->> 'roomId')::uuid;
+    v_text := v_res ->> 'inviteToken';
+    v_ids := array[(v_res #>> '{snapshot,me,memberId}')::uuid];
+    v_ok := v_res #>> '{snapshot,turns}' = 'true' and v_res #>> '{snapshot,turnMember}' = v_ids[1]::text;
+    for k in 16..17 loop
+      perform set_config('request.jwt.claims', jsonb_build_object('sub', v_users[k], 'role', 'authenticated')::text, true);
+      v_res := public.tc_join_room(v_text, 'Turn ' || k, null);
+      v_ids := v_ids || (v_res #>> '{snapshot,me,memberId}')::uuid;
+    end loop;
+    v_out := v_out || jsonb_build_object('check', 'T1 a new table takes turns, starting with whoever created it',
+                                         'passed', v_ok and cardinality(v_ids) = 3 and v_ids[3] is not null,
+                                         'detail', v_res #>> '{snapshot,turnMember}');
+
+    -- Guest 17 (the last to join) is not the holder: no draw, no round.
+    v_version := (v_res #>> '{snapshot,version}')::bigint;
+    v_res := public.tc_command(v_room3, 'draw', '{"deck":"lets-laugh"}'::jsonb, gen_random_uuid(), v_version);
+    v_snap := public.tc_command(v_room3, 'start_round', '{"kind":"mind"}'::jsonb, gen_random_uuid(), v_version);
+    v_out := v_out || jsonb_build_object(
+      'check', 'T2 only the person whose turn it is can deal a card or start a round',
+      'passed', v_res ->> 'code' = 'not_your_turn' and v_snap ->> 'code' = 'not_your_turn'
+            and (v_res #>> '{snapshot,decks,lets-laugh,left}')::integer = 12,
+      'detail', coalesce(v_res ->> 'code', 'null') || ' / ' || coalesce(v_snap ->> 'code', 'null'));
+
+    -- A deals: the turn moves on, the card stays A's.
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', v_users[15], 'role', 'authenticated')::text, true);
+    v_res := public.tc_command(v_room3, 'draw', '{"deck":"lets-laugh"}'::jsonb, gen_random_uuid(), v_version);
+    v_h := array[v_ids[1], (v_res #>> '{snapshot,turnMember}')::uuid];
+    v_out := v_out || jsonb_build_object(
+      'check', 'T3 dealing a card passes the turn to the next seat',
+      'passed', v_res ->> 'ok' = 'true' and v_h[2] = any (v_ids[2:3])
+            and v_res #>> '{snapshot,center,drawnBy}' = v_ids[1]::text,
+      'detail', left(v_res::text, 200));
+
+    -- A may still run their card's follow-up without taking the turn back.
+    v_version := (v_res #>> '{snapshot,version}')::bigint;
+    v_res := public.tc_command(v_room3, 'start_round', '{"kind":"mind"}'::jsonb, gen_random_uuid(), v_version);
+    v_ok := v_res ->> 'ok' = 'true' and v_res #>> '{snapshot,turnMember}' = v_h[2]::text;
+    v_version := (v_res #>> '{snapshot,version}')::bigint;
+    v_res := public.tc_command(v_room3, 'cancel_round', jsonb_build_object('roundId', v_res #>> '{snapshot,round,id}'),
+                               gen_random_uuid(), v_version);
+    v_out := v_out || jsonb_build_object(
+      'check', 'T4 whoever dealt the card in the centre can start its round; the turn stays where it is',
+      'passed', v_ok and v_res ->> 'ok' = 'true',
+      'detail', coalesce(v_res ->> 'code', 'ok'));
+
+    -- The second holder deals; the turn reaches the third person.
+    v_version := (v_res #>> '{snapshot,version}')::bigint;
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', v_users[14 + array_position(v_ids, v_h[2])], 'role', 'authenticated')::text, true);
+    v_res := public.tc_command(v_room3, 'draw', '{"deck":"lets-laugh"}'::jsonb, gen_random_uuid(), v_version);
+    v_h := v_h || (v_res #>> '{snapshot,turnMember}')::uuid;
+    v_out := v_out || jsonb_build_object(
+      'check', 'T5 the turn goes round the table: everyone gets one before anyone gets a second',
+      'passed', v_res ->> 'ok' = 'true' and v_h[3] = any (v_ids) and v_h[3] <> v_h[1] and v_h[3] <> v_h[2],
+      'detail', coalesce(v_res ->> 'code', 'ok'));
+
+    -- The third holder passes; a second, stale pass does not move it again.
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', v_users[14 + array_position(v_ids, v_h[3])], 'role', 'authenticated')::text, true);
+    v_res := public.tc_command(v_room3, 'pass_turn', jsonb_build_object('from', v_h[3]), gen_random_uuid(), null);
+    v_snap := public.tc_command(v_room3, 'pass_turn', jsonb_build_object('from', v_h[3]), gen_random_uuid(), null);
+    v_out := v_out || jsonb_build_object(
+      'check', 'T6 passing hands the turn on once, even if two people click',
+      'passed', v_res #>> '{snapshot,turnMember}' = v_ids[1]::text and v_snap ->> 'code' = 'conflict'
+            and v_snap #>> '{snapshot,turnMember}' = v_ids[1]::text,
+      'detail', coalesce(v_res ->> 'code', 'ok') || ' / ' || coalesce(v_snap ->> 'code', 'ok'));
+
+    -- A leaves while holding the turn: it moves to the next person still here.
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', v_users[15], 'role', 'authenticated')::text, true);
+    v_res := public.tc_command(v_room3, 'leave', '{}'::jsonb, gen_random_uuid(), null);
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', v_users[14 + array_position(v_ids, v_h[3])], 'role', 'authenticated')::text, true);
+    v_snap := public.tc_get_snapshot(v_room3);
+    v_out := v_out || jsonb_build_object(
+      'check', 'T7 when the person whose turn it is leaves, the turn moves on',
+      'passed', v_res ->> 'ok' = 'true' and v_snap #>> '{snapshot,turnMember}' = v_h[2]::text,
+      'detail', v_snap #>> '{snapshot,turnMember}');
+
+    -- Turns off: anyone deals again.
+    v_res := public.tc_command(v_room3, 'set_turns', '{"on":false}'::jsonb, gen_random_uuid(), null);
+    v_version := (v_res #>> '{snapshot,version}')::bigint;
+    v_snap2 := public.tc_command(v_room3, 'draw', '{"deck":"lets-laugh"}'::jsonb, gen_random_uuid(), v_version);
+    v_out := v_out || jsonb_build_object(
+      'check', 'T8 with turns off, anyone can deal',
+      'passed', v_res #>> '{snapshot,turns}' = 'false' and v_snap2 ->> 'ok' = 'true'
+            and v_snap2 #>> '{snapshot,turnMember}' is null,
+      'detail', coalesce(v_snap2 ->> 'code', 'ok'));
+    reset role;
 
     -- ------------------------------------------------------------ B09 expiry and cleanup
     update tc_private.rooms set expires_at = now() - interval '1 minute' where id = v_room;

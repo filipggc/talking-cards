@@ -6,7 +6,7 @@ import type { Level } from "../domain/types.ts";
 import { prefs, usePrefs } from "../app/stores.ts";
 import { unlockAudio } from "../audio/sound.ts";
 import { Avatar, Button, Dialog, Drawer, Switch } from "./kit.tsx";
-import { LengthField, ModeField, PeopleEditor, PlayfulnessField, SpokenDepthField } from "./fields.tsx";
+import { LengthField, ModeField, PeopleEditor, PlayfulnessField, SpokenDepthField, TurnsField } from "./fields.tsx";
 import { InviteBox, LockSwitch } from "./invite.tsx";
 import { useTableApi } from "./table-context.tsx";
 import { useShell } from "./shell-context.ts";
@@ -37,6 +37,9 @@ export function SettingsDrawer() {
         value={snap.playfulness}
         onChange={(v) => void run({ type: "set-playfulness", playfulness: v })}
       />
+      {isOnline && (
+        <TurnsField name="settings-turns" value={snap.turns} onChange={(on) => void run({ type: "set-turns", on })} />
+      )}
       {snap.mode === "journey" && (
         <LengthField name="settings-length" value={snap.sessionLength} onChange={(v) => void run({ type: "set-length", length: v })} />
       )}

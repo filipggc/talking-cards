@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Layers } from "lucide-react";
 import { seatAngle } from "../domain/rules.ts";
 import type { MemberView } from "../domain/snapshot.ts";
 import { Avatar, cx, type Presence } from "./kit.tsx";
@@ -16,9 +17,10 @@ const presenceText: Record<Presence, string> = {
   away: "not connected right now",
 };
 
-function seatLabel(m: MemberView, presence?: Presence, paired?: boolean) {
+function seatLabel(m: MemberView, presence?: Presence, paired?: boolean, turn?: boolean) {
   return [
     m.name + (m.isMe ? " (you)" : ""),
+    turn ? "deals next" : null,
     m.isHost ? "handles invites" : null,
     presence ? presenceText[presence] : null,
     paired ? "in the pair" : null,
@@ -36,11 +38,14 @@ export function TableSurface({
   members,
   pair,
   presenceOf,
+  turn = null,
   label = "Around the table",
   children,
 }: {
   members: MemberView[];
   pair?: [string, string] | null;
+  /** Member who deals next (online "take turns"). */
+  turn?: string | null;
   presenceOf?: (m: MemberView) => Presence | undefined;
   label?: string;
   children: (box: CenterBox) => ReactNode;
@@ -72,12 +77,13 @@ export function TableSurface({
             {members.map((m) => {
               const presence = presenceOf?.(m);
               return (
-                <li key={m.id} className={cx(m.isMe && "seat--me", paired.has(m.id) && "seat--paired")}>
+                <li key={m.id} className={cx("seat-strip__seat", m.isMe && "seat--me", paired.has(m.id) && "seat--paired", turn === m.id && "seat--turn")}>
                   <Avatar name={m.name} tone={m.tone} size={32} presence={presence} />
+                  {turn === m.id && <TurnBadge />}
                   <span className={cx("name-pill", m.isMe && "name-pill--me")} aria-hidden="true">
                     {m.name}
                   </span>
-                  <span className="sr-only">{seatLabel(m, presence, paired.has(m.id))}</span>
+                  <span className="sr-only">{seatLabel(m, presence, paired.has(m.id), turn === m.id)}</span>
                 </li>
               );
             })}
@@ -137,11 +143,12 @@ export function TableSurface({
               return (
                 <li
                   key={m.id}
-                  className={cx("seat", m.isMe && "seat--me", paired.has(m.id) && "seat--paired")}
+                  className={cx("seat", m.isMe && "seat--me", paired.has(m.id) && "seat--paired", turn === m.id && "seat--turn")}
                   style={{ left: x - 20, top: y - 20 }}
                 >
-                  <span className="sr-only">{seatLabel(m, presence, paired.has(m.id))}</span>
+                  <span className="sr-only">{seatLabel(m, presence, paired.has(m.id), turn === m.id)}</span>
                   <Avatar name={m.name} tone={m.tone} presence={presence} />
+                  {turn === m.id && <TurnBadge />}
                   <span
                     aria-hidden="true"
                     className={cx("name-pill", above ? "name-pill--above" : "name-pill--below", m.isMe && "name-pill--me")}
@@ -155,5 +162,14 @@ export function TableSurface({
         </>
       )}
     </div>
+  );
+}
+
+/** A small card-stack badge on the avatar of whoever deals next. */
+function TurnBadge() {
+  return (
+    <span className="turn-badge" aria-hidden="true" title="Deals next">
+      <Layers size={12} strokeWidth={2.25} />
+    </span>
   );
 }

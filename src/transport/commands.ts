@@ -93,6 +93,10 @@ export function toServerCommand(c: TableCommand): ServerCommand | null {
       return cmd("remove_member", { memberId: c.memberId });
     case "transfer-host":
       return cmd("transfer_host", { memberId: c.memberId });
+    case "pass-turn":
+      return cmd("pass_turn", { from: c.from });
+    case "set-turns":
+      return cmd("set_turns", { on: c.on });
     case "pick-option":
     case "add-person":
     case "remove-person":
@@ -127,5 +131,7 @@ export const SERVER_COMMANDS = [
   "set_lock",
   "remove_member",
   "transfer_host",
+  "pass_turn",
+  "set_turns",
   "leave",
 ] as const;

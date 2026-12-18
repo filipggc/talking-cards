@@ -49,7 +49,7 @@ Supabase's own request logs and backups follow Supabase's retention, not the sch
 ## Residual risks and limits (documented, not hidden)
 
 - **Anyone with an active link can join** until the table is locked, full or closed. The link is not a password and not end-to-end encryption.
-- **A disruptive guest** can draw cards or start rounds. Anyone can skip, put things away or go lighter without explanation. The person handling invites can remove someone and lock the table.
+- **A disruptive guest** can draw cards or start rounds when it's their turn (or at any time if the table has turns switched off), and anyone can move a stalled turn on. Anyone can skip, put things away or go lighter without explanation. The person handling invites can remove someone and lock the table.
 - **Small groups:** in a table of 2–3, an unnamed tally can still let people work out each other's answers. The app says so before you answer.
 - **Shared office IP addresses** count together against Supabase's anonymous sign-in limit (step 3.2 of the setup guide).
 - **Guest identity is per browser.** A cleared browser or another device starts again with the invite link. There is no recovery account.

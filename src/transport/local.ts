@@ -378,6 +378,9 @@ export class LocalTable implements TableTransport {
       vote: null,
       decks: allDeckStatus({ depthCap: s.depth, playfulness: s.playfulness }, new Set(s.used)),
       notice: s.notice,
+      // One shared screen: whoever has the mouse deals.
+      turns: false,
+      turnMember: null,
     };
   }
 }

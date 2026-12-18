@@ -27,6 +27,8 @@ export type CenterView =
       others: string[];
       /** Online Curiosity: how many people chose each face-down card (public by design). */
       choices: { cardIds: string[]; counts: number[] } | null;
+      /** Online: who dealt this card (they may start its follow-up round). */
+      drawnBy?: string | null;
     }
   | { kind: "round" }
   | { kind: "closing" };
@@ -107,6 +109,10 @@ export interface RoomSnapshot {
   decks: Record<DeckId, { total: number; left: number }>;
   /** Latest outcome to announce once (vote results and similar). */
   notice: { id: string; text: string } | null;
+  /** Online "take turns": only turnMember deals the next card. Screen-share: always false. */
+  turns: boolean;
+  /** Whose turn it is to deal; null when turns are off or the turn is free to take. */
+  turnMember: string | null;
 }
 
 export type TableCommand =
@@ -145,7 +151,10 @@ export type TableCommand =
   | { type: "rotate-invite" }
   | { type: "set-lock"; locked: boolean }
   | { type: "remove-member"; memberId: string }
-  | { type: "transfer-host"; memberId: string };
+  | { type: "transfer-host"; memberId: string }
+  /** Hand the turn on. `from` is the turn being passed, so two clicks move it once. */
+  | { type: "pass-turn"; from: string | null }
+  | { type: "set-turns"; on: boolean };
 
 export type CommandResult = { ok: true; data?: Record<string, unknown> } | { ok: false; code: string };
 

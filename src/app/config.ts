@@ -5,7 +5,8 @@
 const env: ImportMetaEnv = __STANDALONE__ ? ({} as ImportMetaEnv) : import.meta.env;
 
 export const config = {
-  supabaseUrl: env.VITE_SUPABASE_URL?.trim() || "",
+  // The project URL only: tolerate a pasted API URL such as https://x.supabase.co/rest/v1/.
+  supabaseUrl: (env.VITE_SUPABASE_URL?.trim() || "").replace(/\/(rest|auth|realtime)\/v1\/?.*$/, "").replace(/\/+$/, ""),
   supabaseKey: env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() || "",
   turnstileSiteKey: env.VITE_TURNSTILE_SITE_KEY?.trim() || "",
   standalone: __STANDALONE__,

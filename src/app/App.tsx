@@ -418,7 +418,12 @@ function TableScreen({
         )}
         {snap.mode === "journey" && <JourneyBar />}
         <section id="table-work" tabIndex={-1} aria-label="The table" className="table-screen__stage" style={{ outline: "none" }}>
-          <TableSurface members={snap.members} pair={pair} presenceOf={isOnline ? presenceOf : undefined}>
+          <TableSurface
+            members={snap.members}
+            pair={pair}
+            presenceOf={isOnline ? presenceOf : undefined}
+            turn={snap.turns && snap.members.length > 1 ? snap.turnMember : null}
+          >
             {(box) => <CenterStage {...box} />}
           </TableSurface>
         </section>

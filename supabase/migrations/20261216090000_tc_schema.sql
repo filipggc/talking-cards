@@ -70,8 +70,15 @@ create table if not exists tc_private.rooms (
   used_mind text[] not null default '{}',
   used_pairs text[] not null default '{}',
   pair_history text[] not null default '{}',
-  notice jsonb
+  notice jsonb,
+  turns boolean not null default true,    -- take turns: only turn_member may deal the next card
+  turn_member uuid,                       -- whose turn it is to deal (null: anyone may take it)
+  card_by uuid                            -- who dealt the card in the centre (may run its follow-up)
 );
+-- Tables created before turn-taking existed.
+alter table tc_private.rooms add column if not exists turns boolean not null default true;
+alter table tc_private.rooms add column if not exists turn_member uuid;
+alter table tc_private.rooms add column if not exists card_by uuid;
 
 create table if not exists tc_private.room_invites (
   id uuid primary key default gen_random_uuid(),

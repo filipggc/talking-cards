@@ -1,4 +1,4 @@
-import { Brain, ChevronRight, Feather, Focus, Layers, Shapes, SkipForward, Sparkles, WandSparkles, Waypoints } from "lucide-react";
+import { Brain, ChevronRight, Feather, Focus, Forward, Layers, Shapes, SkipForward, Sparkles, WandSparkles, Waypoints } from "lucide-react";
 import { depthOptions, stageById, stages } from "../domain/content.ts";
 import type { MechanicId } from "../domain/types.ts";
 import { prefs, usePrefs } from "../app/stores.ts";
@@ -7,7 +7,7 @@ import { useTableApi } from "./table-context.tsx";
 
 /** Journey stages: a gentle arc you can stay in, skip, revisit or end early. No timers. */
 export function JourneyBar() {
-  const { snap, run, canAct, needTwo, roundOpen, isOnline } = useTableApi();
+  const { snap, run, canAct, needTwo, roundOpen, isOnline, myTurn } = useTableApi();
   const { focus } = usePrefs();
   const index = stages.findIndex((s) => s.id === snap.stage);
   const current = stageById[snap.stage];
@@ -44,7 +44,7 @@ export function JourneyBar() {
               <Button
                 appearance="primary"
                 icon={<Sparkles />}
-                disabled={!canAct || needTwo || (isOnline && roundOpen)}
+                disabled={!canAct || needTwo || (isOnline && roundOpen) || !myTurn}
                 onClick={(e) => void run({ type: "draw-stage" }, e.currentTarget)}
               >
                 Draw for {current.name}
@@ -64,12 +64,15 @@ export function JourneyBar() {
 
 /** Quiet secondary strip: the current invitation on the left, shared play on the right. */
 export function ControlStrip() {
-  const { snap, run, canAct, isOnline, needTwo, roundOpen } = useTableApi();
+  const { snap, run, canAct, isOnline, needTwo, roundOpen, myTurn, ownsCard } = useTableApi();
   const { focus } = usePrefs();
   const active = snap.center.kind !== "idle" && snap.center.kind !== "closing";
   const suggested: MechanicId | undefined = snap.mode === "journey" ? stageById[snap.stage].mechanic : undefined;
   const busyRound = isOnline && roundOpen;
   const blocked = !canAct || needTwo || busyRound;
+  // Take turns: the holder deals; whoever dealt the card in the centre may also start a round with it.
+  const dealBlocked = blocked || !myTurn;
+  const roundBlocked = blocked || !(myTurn || ownsCard);
   const hint = !canAct
     ? null
     : needTwo
@@ -130,7 +133,7 @@ export function ControlStrip() {
           appearance="subtle"
           className="fui-btn--regular"
           icon={<WandSparkles />}
-          disabled={blocked}
+          disabled={dealBlocked}
           onClick={(e) => void run({ type: "wildcard" }, e.currentTarget)}
         >
           Wildcard
@@ -139,7 +142,7 @@ export function ControlStrip() {
           appearance="subtle"
           className="fui-btn--regular"
           icon={<Shapes />}
-          disabled={blocked}
+          disabled={roundBlocked}
           onClick={() => void run({ type: "start-round", kind: "curiosity" })}
         >
           Follow your curiosity {mark("follow-your-curiosity")}
@@ -148,7 +151,7 @@ export function ControlStrip() {
           appearance="subtle"
           className="fui-btn--regular"
           icon={<Waypoints />}
-          disabled={blocked || snap.members.length < 2}
+          disabled={roundBlocked || snap.members.length < 2}
           onClick={() => void run({ type: "start-round", kind: "pair" })}
         >
           Unexpected connection {mark("unexpected-connection")}
@@ -157,7 +160,7 @@ export function ControlStrip() {
           appearance="subtle"
           className="fui-btn--regular"
           icon={<Brain />}
-          disabled={blocked}
+          disabled={roundBlocked}
           onClick={() => void run({ type: "start-round", kind: "mind" })}
         >
           Mind reading {mark("mind-reading")}
@@ -168,6 +171,36 @@ export function ControlStrip() {
           </p>
         )}
       </div>
+      <TurnControl />
+    </div>
+  );
+}
+
+/**
+ * Take turns: who deals next, and a way to hand the turn on. The holder can
+ * pass; anyone can move it on if the holder has stepped away.
+ */
+function TurnControl() {
+  const { snap, run, canAct, turnHolder, isOnline } = useTableApi();
+  if (!isOnline || !snap.turns || snap.members.length < 2) return null;
+  const mine = Boolean(turnHolder?.isMe);
+  return (
+    <div role="group" aria-label="Turns" className="strip__group">
+      <p className="t-body1-strong" role="status" style={{ padding: "0 8px" }}>
+        {mine ? "Your turn to deal" : turnHolder ? `${turnHolder.name}'s turn to deal` : "Anyone can deal next"}
+      </p>
+      {turnHolder && (
+        <Button
+          appearance="subtle"
+          className="fui-btn--regular"
+          icon={<Forward />}
+          disabled={!canAct}
+          title={mine ? "Hand the turn to the next person round the table." : `If ${turnHolder.name} has stepped away, hand the turn to the next person.`}
+          onClick={() => void run({ type: "pass-turn", from: turnHolder.id })}
+        >
+          {mine ? "Pass my turn" : "Move the turn on"}
+        </Button>
+      )}
     </div>
   );
 }

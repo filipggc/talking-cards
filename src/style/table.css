@@ -51,6 +51,25 @@
 .seat .fui-avatar { box-shadow: var(--shadow4), 0 0 0 2px var(--colorNeutralBackground1); transition: transform var(--durationNormal) var(--curveDecelerateMid); }
 .seat--me .fui-avatar { box-shadow: var(--shadow4), 0 0 0 2px var(--colorNeutralBackground1), 0 0 0 5px var(--colorCompoundBrandStroke); }
 .seat--paired .fui-avatar { transform: scale(1.12); box-shadow: var(--shadow8), 0 0 0 3px #f3d27a; }
+/* Deals next: a small card-stack badge on the avatar. */
+.seat--turn .fui-avatar { box-shadow: var(--shadow8), 0 0 0 2px var(--colorNeutralBackground1), 0 0 0 4px #f3d27a; }
+.seat--me.seat--turn .fui-avatar { box-shadow: var(--shadow8), 0 0 0 2px var(--colorNeutralBackground1), 0 0 0 5px #f3d27a; }
+.seat-strip__seat { position: relative; }
+.turn-badge {
+  position: absolute;
+  top: -6px;
+  left: 26px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--borderRadiusCircular);
+  background: #f3d27a;
+  color: #2b2129;
+  box-shadow: var(--shadow4), 0 0 0 2px var(--colorNeutralBackground1);
+  animation: seat-in var(--durationNormal) var(--curveDecelerateMax);
+}
+.seat-strip .turn-badge { top: -4px; left: 20px; }
 .name-pill {
   position: absolute;
   left: 50%;
@@ -224,5 +243,6 @@ label.mind-option:has(input:focus-visible) { outline: 2px solid #141414; outline
   .ivory, .deck-tile, .cur-card { border: 1px solid CanvasText; }
   .on-felt, .on-felt-soft { color: CanvasText; }
   .seat--paired .fui-avatar, .cur-card[aria-pressed="true"] { outline: 3px solid Highlight; }
+  .turn-badge { background: Highlight; color: HighlightText; }
   .pair-line { stroke: Highlight; }
 }

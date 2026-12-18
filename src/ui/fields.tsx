@@ -25,6 +25,23 @@ export function ModeField({ value, onChange, name }: { value: Mode; onChange: (m
   );
 }
 
+/** Online: who deals the next card. */
+export function TurnsField({ value, onChange, name }: { value: boolean; onChange: (on: boolean) => void; name: string }) {
+  return (
+    <RadioCards
+      legend="Who deals"
+      name={name}
+      columns={2}
+      value={value ? "turns" : "anyone"}
+      onChange={(v) => onChange(v === "turns")}
+      options={[
+        { value: "turns", label: "Take turns", detail: "One person deals, then it passes round the table" },
+        { value: "anyone", label: "Anyone, any time", detail: "Whoever's ready picks the next card" },
+      ]}
+    />
+  );
+}
+
 export function LengthField({ value, onChange, name }: { value: SessionLength; onChange: (v: SessionLength) => void; name: string }) {
   return (
     <Segmented

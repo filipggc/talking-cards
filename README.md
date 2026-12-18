@@ -1,6 +1,8 @@
 # Talking Cards
 
-A shared table for conversations alongside the video call you're already in. Draw a card, take turns, pass whenever you like. The product brief is in [PRODUCT_SPEC.md](PRODUCT_SPEC.md).
+A shared table for conversations alongside the video call you're already in. Draw a card, take turns, pass whenever you like.
+
+Online tables take turns by default: one person deals the next card or starts a round, then the turn passes to the next seat round the table. Whoever dealt the card in the centre can still start its follow-up round. Anyone can skip, go lighter or put things away at any time, and anyone can move the turn on if the person holding it has stepped away. Switch to "Anyone, any time" when creating the table or in Table settings. The product brief is in [PRODUCT_SPEC.md](PRODUCT_SPEC.md).
 
 Two ways to play:
 

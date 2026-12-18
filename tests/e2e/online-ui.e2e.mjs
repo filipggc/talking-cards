@@ -202,6 +202,7 @@ try {
         Number.isInteger(create.args.p_tone) &&
         create.args.p_settings.mode === "journey" &&
         create.args.p_settings.depth === 1 &&
+        create.args.p_settings.turns === true &&
         Object.keys(create.args).sort().join() === "p_name,p_settings,p_tone",
       JSON.stringify(create?.args),
     );
@@ -239,6 +240,40 @@ try {
     await page.getByRole("button", { name: "Skip" }).click();
     await page.getByText("Someone else just changed the table").waitFor();
     t.ok(`[${scheme}] a stale action shows the latest table instead`, (await page.locator("article.ivory--card").getAttribute("aria-label")) === "Behind the Mask card");
+
+    // ---------------------------------------------------------------- take turns
+    await serverSet(page, snap({ turns: true, turnMember: BO }));
+    await page.getByRole("heading", { name: "Bo is choosing a deck" }).waitFor();
+    const tiles = await page.locator(".deck-tile").evaluateAll((els) => els.map((el) => el.disabled));
+    t.ok(`[${scheme}] while it's someone else's turn, the decks are shown but can't be drawn from`, tiles.length === 8 && tiles.every(Boolean), tiles.join(","));
+    t.ok(
+      `[${scheme}] wildcard and rounds wait for your turn too; the strip says whose turn it is`,
+      (await page.getByRole("button", { name: "Wildcard", exact: true }).isDisabled()) &&
+        (await page.getByRole("button", { name: /^Mind reading/ }).isDisabled()) &&
+        (await page.getByText("Bo's turn to deal").isVisible()),
+    );
+    t.ok(`[${scheme}] the seat of whoever deals next is marked, for screen readers too`, (await page.locator(".seat--turn").count()) === 1 && (await page.locator(".seat--turn .sr-only").innerText()).includes("deals next"));
+    if (scheme === "light") await shot(page, "03b-turn-other");
+    await replyNext(page, { ok: true, snapshot: snap({ turns: true, turnMember: ME }) });
+    await page.getByRole("button", { name: "Move the turn on" }).click();
+    await page.getByRole("heading", { name: "Your turn. What are we curious about?" }).waitFor();
+    const pass = await lastCall(page);
+    t.ok(`[${scheme}] moving the turn on names the turn being passed`, pass.args.p_command === "pass_turn" && pass.args.p_args.from === BO && pass.args.p_expected_version === null, JSON.stringify(pass.args));
+    t.ok(
+      `[${scheme}] when the turn reaches you, you're told and the decks open`,
+      (await page.getByText("Your turn to deal the next card").isVisible()) &&
+        (await page.getByRole("button", { name: "Pass my turn" }).isVisible()) &&
+        !(await page.getByRole("button", { name: "Wildcard", exact: true }).isDisabled()) &&
+        !(await page.getByRole("button", { name: /^Draw from What If\?/ }).isDisabled()),
+    );
+    if (scheme === "light") await shot(page, "03c-turn-mine");
+    await replyNext(page, { ok: false, code: "not_your_turn", snapshot: snap({ turns: true, turnMember: CY }) });
+    await page.getByRole("button", { name: /^Draw from What If\?/ }).click();
+    await page.getByRole("heading", { name: "Cy is choosing a deck" }).waitFor();
+    t.ok(`[${scheme}] a draw the server refuses (not your turn) shows the latest table`, await page.getByText("It's someone else's turn to deal").isVisible());
+    await serverSet(page, snap());
+    await page.getByRole("heading", { name: "What are we curious about?" }).waitFor();
+    t.ok(`[${scheme}] with turns off, nobody is marked and anyone can draw`, (await page.locator(".seat--turn").count()) === 0 && !(await page.getByRole("button", { name: /^Draw from What If\?/ }).isDisabled()));
 
     // ---------------------------------------------------------------- mind reading (private)
     const mind = (mine, extra = {}) => ({
@@ -416,6 +451,10 @@ try {
     t.ok("join: the mode switch is in settings on a phone", await page.getByRole("dialog", { name: "Table settings" }).getByText("How it unfolds").isVisible());
     await page.keyboard.press("Escape");
     await shot(page, "15-joined-narrow");
+    await serverSet(page, snap({ members: [{ ...members.me, isMe: false }, { ...members.bo, isMe: true }], me: { memberId: BO, isHost: false }, turns: true, turnMember: ME }));
+    await page.getByRole("heading", { name: "Filip is choosing a deck" }).waitFor();
+    t.ok("turns: a phone shows whose turn it is and still fits", (await page.locator(".seat-strip .seat--turn").count()) === 1 && (await noHorizontalScroll(page)));
+    await shot(page, "15b-turn-narrow");
     await page.evaluate(() => {
       window.__tcFake.snapshot = null;
       window.__tcFake.save();

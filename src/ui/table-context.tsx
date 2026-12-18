@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { CommandResult, MemberView, RoomSnapshot, TableCommand, TableTransport } from "../domain/snapshot.ts";
 import type { OnlineStatus, OnlineTable } from "../transport/online.ts";
 import { toServerCommand } from "../transport/commands.ts";
@@ -18,6 +18,12 @@ export interface TableApi {
   needTwo: boolean;
   /** A mechanic round is collecting input or opt-ins. */
   roundOpen: boolean;
+  /** Online "take turns": the person who deals next (null when turns are off or free to take). */
+  turnHolder: MemberView | null;
+  /** You may deal a card or start a round now (always true when turns are off). */
+  myTurn: boolean;
+  /** You dealt the card in the centre, so you may start its follow-up round. */
+  ownsCard: boolean;
   presenceOf: (m: MemberView) => Presence | undefined;
   /** Objects that were already on the table when this view opened don't replay their entrance. */
   animates: (seq: number) => boolean;
@@ -52,6 +58,20 @@ export function TableProvider({ table, children }: { table: TableTransport; chil
   const isOnline = table.kind === "online";
   const canAct = !online || (online.closed === null && (online.connection === "live" || online.connection === "connecting"));
   const roundOpen = Boolean(snap.round && (snap.round.status === "input" || snap.round.status === "opt_in"));
+  const myId = snap.me?.memberId ?? null;
+  const turnHolder = (snap.turns && snap.members.find((m) => m.id === snap.turnMember)) || null;
+  const myTurn = !turnHolder || turnHolder.id === myId;
+  const ownsCard = snap.center.kind === "card" && Boolean(myId) && snap.center.drawnBy === myId;
+
+  // Say so once when the turn reaches you (not when you open the table holding it).
+  const lastTurn = useRef(snap.turnMember);
+  useEffect(() => {
+    const was = lastTurn.current;
+    lastTurn.current = snap.turnMember;
+    if (snap.turns && myId && snap.turnMember === myId && was !== myId && snap.members.length > 1) {
+      toast("Your turn to deal the next card, whenever the group is ready.", "info");
+    }
+  }, [snap.turns, snap.turnMember, myId, snap.members.length]);
 
   const run = useCallback(
     async (command: TableCommand, from?: Element | null, options?: { quiet?: boolean }): Promise<CommandResult> => {
@@ -95,11 +115,14 @@ export function TableProvider({ table, children }: { table: TableTransport; chil
       canAct,
       needTwo: isOnline && snap.members.length < 2,
       roundOpen,
+      turnHolder,
+      myTurn,
+      ownsCard,
       presenceOf,
       animates,
       run,
     }),
-    [table, snap, isOnline, online, canAct, roundOpen, presenceOf, animates, run],
+    [table, snap, isOnline, online, canAct, roundOpen, turnHolder, myTurn, ownsCard, presenceOf, animates, run],
   );
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

@@ -15,6 +15,8 @@ export interface OnlineSettings {
   sessionLength: number;
   playfulness: string;
   depth: number;
+  /** Take turns dealing (default on). */
+  turns: boolean;
 }
 
 export type Reach = "ok" | "unreachable" | "offline";
@@ -98,10 +100,12 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<RpcResult
   if (isOffline()) return { ok: false, code: "offline" };
   let response: { data: unknown; error: { code?: string; message?: string } | null; status?: number };
   try {
-        const untyped = supabase() as unknown as {
-        rpc(fn: string, args: Record<string, unknown>): PromiseLike<typeof response>;
-      };
-      response = await untyped.rpc(fn, args);
+    // Untyped call: the app has no generated database types, and supabase-js
+    // infers an rpc signature that rejects a dynamic function name.
+    const untyped = supabase() as unknown as {
+      rpc(fn: string, args: Record<string, unknown>): PromiseLike<typeof response>;
+    };
+    response = await untyped.rpc(fn, args);
   } catch {
     return { ok: false, code: "network" };
   }
@@ -110,6 +114,11 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<RpcResult
   if (!data || typeof data !== "object" || typeof data.ok !== "boolean") return { ok: false, code: "server_error" };
   if (data.snapshot != null && !isSnapshot(data.snapshot)) return { ok: false, code: "server_error" };
   if (!data.ok && typeof data.code !== "string") return { ok: false, code: "server_error" };
+  if (data.snapshot) {
+    // A database set up before turn-taking existed sends neither field: turns off.
+    data.snapshot.turns = data.snapshot.turns === true;
+    data.snapshot.turnMember = typeof data.snapshot.turnMember === "string" ? data.snapshot.turnMember : null;
+  }
   return data;
 }
 

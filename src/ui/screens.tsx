@@ -10,7 +10,7 @@ import { parseInvite } from "../transport/storage.ts";
 import { Button, MessageBar, Spinner, TextField } from "./kit.tsx";
 import { TableSurface } from "./table-surface.tsx";
 import { WelcomeCenter } from "./center.tsx";
-import { DepthField, LengthField, ModeField, PeopleEditor, PlayfulnessField, SpokenDepthField, ToneField } from "./fields.tsx";
+import { DepthField, LengthField, ModeField, PeopleEditor, PlayfulnessField, SpokenDepthField, ToneField, TurnsField } from "./fields.tsx";
 import { useTableApi } from "./table-context.tsx";
 import { Turnstile } from "./turnstile.tsx";
 
@@ -245,6 +245,7 @@ export function OnlineForm({
   const [sessionLength, setLength] = useState<SessionLength>(30);
   const [playfulness, setPlayfulness] = useState<Playfulness>("mixed");
   const [depth, setDepth] = useState<Level>(2);
+  const [turns, setTurns] = useState(true);
   const [needsCheck, setNeedsCheck] = useState(Boolean(config.turnstileSiteKey));
   const [captcha, setCaptcha] = useState<string | null>(null);
   const [captchaKey, setCaptchaKey] = useState(0);
@@ -281,7 +282,7 @@ export function OnlineForm({
       const captchaToken = captcha ?? undefined;
       const res =
         kind === "create"
-          ? await m.createTable({ name: clean.name, tone, settings: { mode, sessionLength, playfulness, depth }, captchaToken })
+          ? await m.createTable({ name: clean.name, tone, settings: { mode, sessionLength, playfulness, depth, turns }, captchaToken })
           : await m.joinTable({ token: token ?? "", name: clean.name, tone, captchaToken });
       if (res.ok) return onOpened(res.table);
       if (res.code === "name_taken" || res.code === "name_invalid") {
@@ -339,6 +340,7 @@ export function OnlineForm({
             <>
               <ModeField name="form-mode" value={mode} onChange={setMode} />
               {mode === "journey" && <LengthField name="form-length" value={sessionLength} onChange={setLength} />}
+              <TurnsField name="form-turns" value={turns} onChange={setTurns} />
               <div className="stack gap-xs">
                 <DepthField name="form-depth" value={depth} onChange={setDepth} max={2} />
                 <p className="fui-field__hint">“Open to depth” can be asked for at the table. It needs everyone's private yes.</p>
